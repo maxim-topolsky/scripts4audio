@@ -1,0 +1,74 @@
+#!/bin/bash
+
+SCRIPT=`basename $0`
+
+KBPS=192
+MODE=""
+DIR="./mp3"
+
+usage_and_exit()
+{
+    echo "$SCRIPT: Convert flac to mp3"
+    echo "Usage: $SCRIPT [ --bitrate kbps ] [ --mode opt ] [ --dir path]"
+    echo "  -b, --bitrate Bitrate (default is $KBPS)"
+    echo "  -m, --mode    Additional <lame> options"
+    echo "  -d, --dir     Output directory (default is $DIR)"
+    echo "  -h, --help    Print this help and exit"
+    exit 0
+}
+
+error_and_exit()
+{
+    echo "$SCRIPT: $1"
+    exit 1
+}
+
+# parce command line
+
+while [[ "x$1" != "x" ]]
+do
+    case "x$1" in
+    "x--bitrate" | "x-b" )
+        shift
+        case "x$1" in
+        "x32" | "x40" | "x48" | "x56" | "x64" | "x80" | "x96" | "x112" | "x128" | "x160" | "x192" | "x224" | "x256" | "x320" )
+            KBPS=$1
+            shift
+            ;;
+        *)
+            error_and_exit "Invalid bitrate"
+        esac
+        ;;
+    "x--mode" | "x-m" )
+        shift
+        if [[ "x$1" == "x" ]] ; then usage_and_exit ; fi
+        MODE="$1"
+        shift
+        ;;
+    "x--dir" | "x-d" )
+        shift
+        if [[ "x$1" == "x" ]] ; then usage_and_exit ; fi
+        DIR="$1"
+        shift
+        ;;
+    "x--help" | "x-h" )
+        usage_and_exit
+        ;;
+    *)
+        usage_and_exit
+        ;;
+    esac
+done
+
+flac &> /dev/null || error_and_exit "No <flac> found"
+lame --help &> /dev/null || error_and_exit "No <lame> found"
+
+# well, do it
+
+mkdir -p "$DIR"
+
+for FILE in *.flac
+do
+    if [[ "$FILE" == "*.flac" ]] ; then continue; fi
+    flac -dsc "$FILE" | lame -b $KBPS -h $MODE - -o "$DIR/$FILE.mp3" || break
+done

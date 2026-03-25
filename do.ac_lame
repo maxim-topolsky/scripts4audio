@@ -1,0 +1,96 @@
+#!/bin/bash
+
+SCRIPT=`basename $0`
+
+function usage_and_exit
+{
+    echo "$SCRIPT: Recode all mp3/wav-files in the current directory"
+    echo "Usage: $SCRIPT [ --bitrate kbps ] [ --mode opt ] [ --dir path ] [ --ext ]"
+    echo "  -b, --bitrate Bitrate (default is 192)"
+    echo "  -m, --mode    Additional <lame> options"
+    echo "  -d, --dir     Output directory (default is ./lame)"
+    echo "  -e, --ext     Input files extension (default it mp3)"
+    echo "  -h, --help    Print this help and exit"
+    exit 0
+}
+
+function error_and_exit
+{
+    echo "$SCRIPT: $1"
+    exit 1
+}
+
+KBPS=192
+MODE=""
+DIR="./lame"
+EXT="mp3"
+
+# parce command line
+
+while [[ "x$1" != "x" ]]
+do
+    case "x$1" in
+    "x--bitrate" | "x-b" )
+        shift
+        case "x$1" in
+        "x32" | "x40" | "x48" | "x56" | "x64" | "x80" | "x96" | "x112" | "x128" | "x160" | "x192" | "x224" | "x256" | "x320" )
+            KBPS=$1
+            shift
+            ;;
+        *)
+            error_and_exit "Invalid bitrate"
+        esac
+        ;;
+    "x--mode" | "x-m" )
+        shift
+        if [[ "x$1" == "x" ]] ; then error_and_exit "Invalid mode" ; fi
+        MODE="$1"
+        shift
+        ;;
+    "x--dir" | "x-d" )
+        shift
+        if [[ "x$1" == "x" ]] ; then error_and_exit "Invalid directory" ; fi
+        DIR="$1"
+        shift
+        ;;
+    "x--ext" | "x-e")
+        shift
+        if [[ "x$1" == "x" ]] ; then error_and_exit "Invalid extension" ; fi
+        EXT="$1"
+        shift
+        ;;
+    "x--help" | "x-h" )
+        usage_and_exit
+        ;;
+    *)
+        error_and_exit "Invalid option ($1)"
+        ;;
+    esac
+done
+
+# check environment
+
+if ! lame --help &> /dev/null
+then
+    error_and_exit "No <lame> found"
+fi
+
+# well, do it
+
+mkdir -p "$DIR"
+
+for FILE in *.$EXT
+do
+    if [[ "$FILE" == "*.$EXT" ]] ; then continue ; fi # no mp3-files found
+
+    if [[ "$EXT" == "mp3" ]]
+    then
+        OUTFILE="$DIR/$FILE"
+    else
+        OUTFILE="$DIR/$FILE.mp3"
+    fi
+
+    if [[ -e "$OUTFILE" ]] ; then error_and_exit "Output file ($OUTFILE) exists" ; fi
+
+    lame -b $KBPS -h $MODE "$FILE" -o "$OUTFILE" || error_and_exit "Recoding error"
+done

@@ -1,0 +1,97 @@
+#!/bin/bash
+
+show_help()
+{
+    echo "Usage: `basename "$0"` [ options ]"
+    echo "  Rename a continuos set of mp3 files in current directory"
+    echo "  in accordance with file contains new filenames (one by line)"
+    echo "Options:"
+    echo " --list, -l <file>: Tracklist file (default - tracklist.txt)"
+    echo " --test, -t:    Show new names, not really rename"
+    echo " --help, -h:    Print this help and exit"
+}
+
+TESTMODE=false
+TRACKLIST="./tracklist.txt"
+TEMPFILE="/tmp/`basename "$0"`"
+
+# parce command line
+
+while [[ "x$1" != "x" ]]
+do
+    case "x$1" in
+    "x--test" | "x-t" )
+        TESTMODE=true
+        shift
+        ;;
+    "x--list" | "x-l" )
+        shift
+        if [[ "x$1" == "x" ]]
+        then
+            show_help
+            exit -1
+        fi
+        TRACKLIST="$1"
+        shift
+        ;;
+    "x--help" | "x-h")
+        show_help
+        exit 0
+        ;;
+    *)
+        show_help
+        exit -1
+        ;;
+    esac
+done
+
+# check tracklist file
+
+if [[ ! -f "$TRACKLIST" ]]
+then
+    echo "Error: invalid tracklist file"
+    exit -1
+fi
+
+TRACKNAMES=`cat "$TRACKLIST" | wc -l`
+
+if [[ "$TRACKNAMES" == "0" ]]
+then
+    echo "Error: empty tracklist file"
+    exit -1
+fi
+
+# check files
+
+find . -name "*.mp3" | sort > "$TEMPFILE"
+FILES=`cat "$TEMPFILE" | wc -l`
+
+
+if [[ "$FILES" != "$TRACKNAMES" ]]
+then
+    echo "Error: files count ($FILES) isn't matched to tracklist lines ($TRACKNAMES)"
+    rm -Rf "$TEMPFILE"
+    exit -1
+fi
+
+# main work
+
+for NUM in `seq 1 $FILES`
+do
+    SRC_FILE=`cat "$TEMPFILE" | head -n $NUM | tail -n 1`
+    DST_FILE=`cat "$TRACKLIST" | head -n $NUM | tail -n 1`
+
+    echo "$SRC_FILE -> $DST_FILE"
+
+    if ! $TESTMODE
+    then
+        if [[ `basename "$SRC_FILE"` != `basename "$DST_FILE"` ]]
+        then
+            mv "$SRC_FILE" "$DST_FILE" || break
+        fi
+    fi
+done
+
+rm -Rf "$TEMPFILE"
+
+exit 0

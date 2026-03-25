@@ -1,0 +1,278 @@
+#!/bin/bash
+
+function show_help
+{
+    echo "Usage: `basename "$0"` [options] mode [ extra mp3tag arguments ]"
+    echo "  Script to setup mp3 tags (only v2, v1 tags removed) of files in current"
+    echo "  directory (using mp3tag). Mode selects the way in witch tag builded from"
+    echo "  file system structure (file extension is always ignored, leading,"
+    echo "  ending & double spaces removed)"
+    echo "Below description abbreviations:"
+    echo "  d - folder"
+    echo "  f - file"
+    echo "  ^ - ignore text in square brackets (with leading space)"
+    echo "  # - must be a number"
+    echo "Options:"
+    echo " --help, -h:    Print this help and exit"
+    echo " --test, -t:    Process file structures, print tags without applying"
+    echo "Mode list:"
+    echo " --normal, -n:  Normal album, process file structures:"
+    echo "                d: ^artist"
+    echo "                d:   #year ^album"
+    echo "                f:     #track_number ^track_title"
+    echo " --vart, -a:    Various artists album, process file structures:"
+    echo "                d: #year ^album"
+    echo "                f:   #track_number track_title [track_artist]"
+    echo " --strack, -s:  Single track, process file structures:"
+    echo "                f: track_title [track_artist]"
+    echo " --unalbomed, -u: Single artist unalbomed tracks, process file structures:"
+    echo "                d: ^artist"
+    echo "                d:   any_folder"
+    echo "                f:     ^track_title"
+}
+
+function check_year
+{
+    if ! expr "$1" + 0 &> /dev/null
+    then
+        echo "Bad year (not a number): $1"
+        exit 1
+    fi
+
+    if ! expr "$1" \> 1950 &> /dev/null
+    then
+        echo "Bad year (earlier then 1950): $1"
+        exit 1
+    fi
+
+    if ! expr "$1" \<= `date +%Y` &> /dev/null
+    then
+        echo "Bad year (later then current): $1"
+        exit 1
+    fi
+
+    return 0
+}
+
+function check_track
+{
+    if ! expr "$1" + 0 &> /dev/null
+    then
+        echo "Bad track (not a number): $1"
+        exit 1
+    fi
+
+    if expr "$1" \< 0 &> /dev/null
+    then
+        echo "Bad track (negative): $1"
+        exit 1
+    fi
+
+    return 0
+}
+
+# precomments:
+# ^1 - remove text in square brackets (with leading space, also remove
+#   leading/ending spaces and double spaces because "echo" argument isn't
+#   protected with quotes
+# ^2 - some versions of taglib automatically inserts both tags (ID3v1 & ID3v2)
+#   when one of them inserted and second absent
+
+function set_tag # args: 1:FILE 2:ARTIST 3:YEAR 4:ALBUM 5:TRACK 6:TITLE
+{
+    #mp3tag -r0 "$1" || exit 1
+    #mp3tag -i2 -% -a "$2" -y "$3" -l "$4" -n "$5" -t "$6" "$1" || exit 1
+    #mp3tag -r1 "$1" || exit 1
+    #local ARG_FILE="${1// /\\ }"
+    #
+    local ARG_FILE="$1"
+    local ARG_ARTIST="$2"
+    local ARG_YEAR="$3"
+    local ARG_ALBUM="$4"
+    local ARG_TRACK="$5"
+    local ARG_TITLE="$6"
+    kid3-cli -c "select '$ARG_FILE'" \
+        -c "remove 1" \
+        -c "remove 2" \
+        -c "remove 3" \
+        -c "save"
+    kid3-cli -c "select '$ARG_FILE'" \
+        -c "tag 2" \
+        -c "set artist '$ARG_ARTIST'" \
+        -c "set date '$ARG_YEAR'" \
+        -c "set album '$ARG_ALBUM'" \
+        -c "set track '$ARG_TRACK'" \
+        -c "set title '$ARG_TITLE'" \
+        -c "save"
+    kid3-cli -c "select '$ARG_FILE'" \
+        -c "to24" \
+        -c "save"
+}
+
+function normal
+{
+    # make "artist"
+
+    ARTIST=`basename "$(cd .. && pwd)"`             # basename of folder two levels up
+    ARTIST=`echo $ARTIST | sed 's/ \[.*\]//'`       # ^1
+
+    echo "ARTIST  [$ARTIST]"
+
+    # make "year" & "album": 
+
+    FOLDER=`basename "$(pwd)"`                      # current folder name
+
+    YEAR=`echo "$FOLDER" | awk '{print $1}'`        # first word
+    check_year $YEAR
+
+    echo "YEAR    [$YEAR]"
+
+    ALBUM=`echo "$FOLDER" | sed 's/^[0-9]*//'`      # remove leading number (year)
+    ALBUM=`echo $ALBUM | sed 's/ \[.*\]//'`         # ^1
+
+    echo "ALBUM   [$ALBUM]"
+
+    for FILE in *.mp3                               # "check_track" (below) will fail if no mp3 files
+    do
+        echo "$FILE"
+
+        # make "track"
+
+        TRACK=`echo "$FILE" | awk '{print $1}'`     # first word
+        check_track $TRACK
+
+        echo "    TRACK   [$TRACK]"
+
+        # make "title"
+
+        TITLE=`echo "$FILE" | sed 's/^[0-9]*//'`    # remove leading number (track)
+        TITLE=`echo $TITLE | sed 's/.mp3$//' | sed 's/ \[.*\]//'` # remove extension + ^1
+
+        echo "    TITLE   [$TITLE]"
+
+        set_tag "$FILE" "$ARTIST" "$YEAR" "$ALBUM" "$TRACK" "$TITLE"
+    done
+}
+
+function vart
+{
+    # make "year" & "album": 
+
+    FOLDER=`basename "$(pwd)"`                      # current folder name
+
+    YEAR=`echo "$FOLDER" | awk '{print $1}'`        # first word
+    check_year $YEAR
+
+    echo "YEAR    [$YEAR]"
+
+    ALBUM=`echo "$FOLDER" | sed 's/^[0-9]*//'`      # remove leading number (year)
+    ALBUM=`echo $ALBUM | sed 's/ \[.*\]//'`         # ^1
+
+    echo "ALBUM   [$ALBUM]"
+
+    for FILE in *.mp3                               # "check_track" (below) will fail if no mp3 files
+    do
+        echo "$FILE"
+
+        # make "track"
+
+        TRACK=`echo "$FILE" | awk '{print $1}'`     # first word
+        check_track $TRACK
+
+        echo "    TRACK   [$TRACK]"
+
+        # make "title"
+
+        TITLE=`echo "$FILE" | sed 's/^[0-9]*//'`    # remove leading number (track)
+        TITLE=`echo $TITLE | sed 's/.mp3$//' | sed 's/ \[.*\]//'` # remove extension + ^1
+
+        echo "    TITLE   [$TITLE]"
+
+        # make "artist"
+
+        ARTIST=`echo "$FILE" | sed 's/^.*\[//' | sed 's/\].mp3$//'`
+
+        echo "    ARTIST  [$ARTIST]"
+
+        set_tag "$FILE" "$ARTIST" "$YEAR" "$ALBUM" "$TRACK" "$TITLE"
+    done
+}
+
+function strack
+{
+    for FILE in *.mp3
+    do
+        if [[ "$FILE" == "*.mp3" ]]
+        then
+            break
+        fi
+
+        # make "title"
+
+        TITLE=`echo $FILE | sed 's/.mp3$//' | sed 's/ \[.*\]//'` # remove extension + ^1
+
+        echo "    TITLE   [$TITLE]"
+
+        # make "artist"
+
+        ARTIST=`echo "$FILE" | sed 's/^.*\[//' | sed 's/\].mp3$//'`
+
+        echo "    ARTIST  [$ARTIST]"
+
+        set_tag "$FILE" "$ARTIST" "" "" "" "$TITLE"
+    done
+}
+
+function unalbomed
+{
+    # make "artist"
+
+    ARTIST=`basename "$(cd .. && pwd)"`             # basename of folder two levels up
+    ARTIST=`echo $ARTIST | sed 's/ \[.*\]//'`       # ^1
+
+    echo "ARTIST  [$ARTIST]"
+
+    for FILE in *.mp3                               # "check_track" (below) will fail if no mp3 files
+    do
+                if [[ "$FILE" == "*.mp3" ]]
+        then
+            break
+        fi
+
+        # make "title"
+
+        TITLE=`echo $FILE | sed 's/.mp3$//' | sed 's/ \[.*\]//'` # remove extension + ^1
+
+        echo "    TITLE   [$TITLE]"
+
+        set_tag "$FILE" "$ARTIST" "" "" "" "$TITLE"
+    done
+}
+
+# TODO --test (-t)
+# TODO --verbose (-v)
+# TODO --extra_args
+# TODO % -> / (%% -> %)
+
+case "x$1" in
+"x-n" | "x--normal")
+    normal
+    ;;
+"x-a" | "x--vart" )
+    vart
+    ;;
+"x-s" | "x--strack" )
+    strack
+    ;;
+"x-u" | "x--unalbomed")
+    unalbomed
+    ;;
+"x-h" | "x--help")
+    show_help
+    exit 0
+    ;;
+*)
+    show_help
+    exit -1
+    ;;
+esac
