@@ -83,14 +83,12 @@ function set_tag # args: 1:FILE 2:ARTIST 3:YEAR 4:ALBUM 5:TRACK 6:TITLE
     #mp3tag -r0 "$1" || exit 1
     #mp3tag -i2 -% -a "$2" -y "$3" -l "$4" -n "$5" -t "$6" "$1" || exit 1
     #mp3tag -r1 "$1" || exit 1
-    #local ARG_FILE="${1// /\\ }"
-    #
-    local ARG_FILE="$1"
-    local ARG_ARTIST="$2"
+    local ARG_FILE="${1/\'/\\\'}"
+    local ARG_ARTIST="${2/\'/\\\'}"
     local ARG_YEAR="$3"
-    local ARG_ALBUM="$4"
+    local ARG_ALBUM="${4/\'/\\\'}"
     local ARG_TRACK="$5"
-    local ARG_TITLE="$6"
+    local ARG_TITLE="${6/\'/\\\'}"
     kid3-cli -c "select '$ARG_FILE'" \
         -c "remove 1" \
         -c "remove 2" \
