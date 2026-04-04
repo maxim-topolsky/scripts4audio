@@ -63,7 +63,7 @@ fi
 
 # check files
 
-find . -name "*.mp3" | sort > "$TEMPFILE"
+find . -maxdepth 1 -name "*.mp3" | sort > "$TEMPFILE"
 FILES=`cat "$TEMPFILE" | wc -l`
 
 
