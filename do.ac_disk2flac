@@ -1,0 +1,102 @@
+#!/bin/bash
+
+SCRIPT=`basename $0`
+DEFAULT_OUTDIR="./flac"
+
+usage_and_exit()
+{
+    echo
+    echo "$SCRIPT: Split disk (ape/flac/wv/wav + cue) to flac tracks"
+    echo
+    echo "Usage: $SCRIPT --disk DISK [ --cue CUE ] [ --dir PATH ]"
+    echo "  -D, --disk    Disk (ape/flac/wv/wav) file"
+    echo "  -C, --cue     Cue file (can be omitted if has the same name as disk)"
+    echo "                It's the source of track time points and name"
+    echo "  -d, --dir     Output directory (default is $DEFAULT_OUTDIR)"
+    echo "  -h, --help    Print this help and exit"
+    exit 0
+}
+
+error_and_exit()
+{
+    echo "$SCRIPT: $1"
+    exit 1
+}
+
+DISK=""
+CUEFILE=""
+OUTDIR=""
+
+while [[ "x$1" != "x" ]]; do
+    case "x$1" in
+    "x--disk" | "x-D" )
+        shift
+        [[ "x$1" == "x" ]] && usage_and_exit
+        DISK="$1"
+        shift
+        case "${DISK##*.}" in
+        "ape" | "flac" | "wv" | "wav" )
+            ;;
+        *)
+            error_and_exit "Invalid disk format: $DISK"
+        esac
+        [[ -f "$DISK" ]] || error_and_exit "Invalid disk file: $DISK"
+        ;;
+    "x--cue" | "x-C" )
+        shift
+        [[ "x$1" == "x" ]] && usage_and_exit
+        CUEFILE="$1"
+        shift
+        [[ "${CUEFILE##*.}" == "cue" ]] || error_and_exit "Invalid cuefile format: $CUEFILE"
+        # file availability will be checker later
+        ;;
+    "x--dir" | "x-d" )
+        shift
+        [[ "x$1" == "x" ]] && usage_and_exit
+        OUTDIR="$1"
+        shift
+        ;;
+    "x--help" | "x-h")
+        usage_and_exit
+        ;;
+    *)
+        usage_and_exit
+        ;;
+    esac
+done
+
+[[ -z "$DISK" ]] && usage_and_exit
+
+if [[ -z "$CUEFILE" ]]; then
+    DISKEXT="${DISK##*.}"
+    CUEFILE="$(basename "$DISK" ".$DISKEXT").cue"
+    [[ -e "$CUEFILE" ]] || error_and_exit "Invalid (auto) cue file: $CUEFILE"
+else
+    [[ -e "$CUEFILE" ]] || error_and_exit "Invalid cue file: $CUEFILE"
+fi
+
+if [[ -z "$OUTDIR" ]]; then
+    OUTDIR="$DEFAULT_OUTDIR"
+fi
+#[[ -e "$OUTDIR" ]] && error_and_exit "Output directory must not exits: $OUTDIR"
+
+cuebreakpoints -h &> /dev/null || error_and_exit "No <cuebreakpoints> found"
+shnsplit -h &> /dev/null || error_and_exit "No <shnsplit> found"
+
+# main
+
+mkdir -p "$OUTDIR" || error_and_exit "Can't create output directory: $OUTDIR"
+
+if ! cuebreakpoints "$CUEFILE" | shnsplit -o flac "$DISK" -d "$OUTDIR" ; then
+    error_and_exit "Failed to split"
+fi
+
+while IFS= read -r -d '' FLACFILE ; do
+    TRACK_="$(basename "$FLACFILE" .flac)"
+    TRACK=${TRACK_#split-track}
+    TITLE=$(cueprint -n $TRACK -t "%t" "$CUEFILE")
+    FILENAME="${TITLE/\//%}"
+    OUTPATH="$OUTDIR/$TRACK $FILENAME.flac"
+    echo "Raname [$FLACFILE] --> [$OUTPATH]"
+    mv "$FLACFILE" "$OUTPATH"
+done < <(find "$OUTDIR" -maxdepth 1 -name "split-track*.flac" -print0 | sort -z)
