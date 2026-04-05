@@ -23,10 +23,9 @@ error_and_exit()
     exit 1
 }
 
-# parce command line
+# init
 
-while [[ "x$1" != "x" ]]
-do
+while [[ "x$1" != "x" ]]; do
     case "x$1" in
     "x--bitrate" | "x-b" )
         shift
@@ -41,13 +40,13 @@ do
         ;;
     "x--mode" | "x-m" )
         shift
-        if [[ "x$1" == "x" ]] ; then usage_and_exit ; fi
+        [[ "x$1" == "x" ]] && usage_and_exit
         MODE="$1"
         shift
         ;;
     "x--dir" | "x-d" )
         shift
-        if [[ "x$1" == "x" ]] ; then usage_and_exit ; fi
+        [[ "x$1" == "x" ]] && usage_and_exit
         DIR="$1"
         shift
         ;;
@@ -63,12 +62,11 @@ done
 flac &> /dev/null || error_and_exit "No <flac> found"
 lame --help &> /dev/null || error_and_exit "No <lame> found"
 
-# well, do it
+# main
 
 mkdir -p "$DIR"
 
-for FILE in *.flac
-do
-    if [[ "$FILE" == "*.flac" ]] ; then continue; fi
-    flac -dsc "$FILE" | lame -b $KBPS -h $MODE - -o "$DIR/$FILE.mp3" || break
-done
+while IFS= read -r -d '' FLACFILE ; do
+    MP3FILE="$(basename "$FLACFILE" .flac).mp3"
+    flac -dsc "$FLACFILE" | lame -b $KBPS -h $MODE - -o "$DIR/$MP3FILE" || break
+done < <(find . -maxdepth 1 -name "*.flac" -print0 | sort -z)
