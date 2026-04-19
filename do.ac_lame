@@ -2,19 +2,20 @@
 
 SCRIPT=`basename $0`
 
-function usage_and_exit
+function print_usage_and_exit
 {
-    echo "$SCRIPT: Recode all mp3/wav-files in the current directory"
+    echo "$SCRIPT: Recode all mp3 (or wav) files in the current directory"
+    echo
     echo "Usage: $SCRIPT [ --bitrate kbps ] [ --mode opt ] [ --dir path ] [ --ext ]"
     echo "  -b, --bitrate Bitrate (default is 192)"
     echo "  -m, --mode    Additional <lame> options"
     echo "  -d, --dir     Output directory (default is ./lame)"
     echo "  -e, --ext     Input files extension (default it mp3)"
     echo "  -h, --help    Print this help and exit"
-    exit 0
+    exit $1
 }
 
-function error_and_exit
+function print_error_and_exit
 {
     echo "$SCRIPT: $1"
     exit 1
@@ -25,10 +26,9 @@ MODE=""
 DIR="./lame"
 EXT="mp3"
 
-# parce command line
+# init
 
-while [[ "x$1" != "x" ]]
-do
+while [[ "x$1" != "x" ]]; do
     case "x$1" in
     "x--bitrate" | "x-b" )
         shift
@@ -38,59 +38,48 @@ do
             shift
             ;;
         *)
-            error_and_exit "Invalid bitrate"
+            print_error_and_exit "Invalid bitrate"
         esac
         ;;
     "x--mode" | "x-m" )
         shift
-        if [[ "x$1" == "x" ]] ; then error_and_exit "Invalid mode" ; fi
+        [[ "x$1" == "x" ]] && print_error_and_exit "Invalid mode"
         MODE="$1"
         shift
         ;;
     "x--dir" | "x-d" )
         shift
-        if [[ "x$1" == "x" ]] ; then error_and_exit "Invalid directory" ; fi
+        [[ "x$1" == "x" ]] && print_error_and_exit "Invalid directory"
         DIR="$1"
         shift
         ;;
     "x--ext" | "x-e")
         shift
-        if [[ "x$1" == "x" ]] ; then error_and_exit "Invalid extension" ; fi
+        [[ "x$1" == "x" ]] && print_error_and_exit "Invalid extension"
         EXT="$1"
         shift
         ;;
     "x--help" | "x-h" )
-        usage_and_exit
+        print_usage_and_exit 0
         ;;
     *)
-        error_and_exit "Invalid option ($1)"
+        print_usage_and_exit 1
         ;;
     esac
 done
 
-# check environment
+lame --help &> /dev/null || print_error_and_exit "No <lame> found"
 
-if ! lame --help &> /dev/null
-then
-    error_and_exit "No <lame> found"
-fi
-
-# well, do it
+# main
 
 mkdir -p "$DIR"
 
-for FILE in *.$EXT
-do
-    if [[ "$FILE" == "*.$EXT" ]] ; then continue ; fi # no mp3-files found
+while IFS= read -r -d '' FILE ; do
 
-    if [[ "$EXT" == "mp3" ]]
-    then
-        OUTFILE="$DIR/$FILE"
-    else
-        OUTFILE="$DIR/$FILE.mp3"
-    fi
+    OUTFILE="$DIR/$(basename "$FILE" ."$EXT").mp3"
 
-    if [[ -e "$OUTFILE" ]] ; then error_and_exit "Output file ($OUTFILE) exists" ; fi
+    [[ -e "$OUTFILE" ]] && print_error_and_exit "Output file ($OUTFILE) exists"
 
-    lame -b $KBPS -h $MODE "$FILE" -o "$OUTFILE" || error_and_exit "Recoding error"
-done
+    lame -b $KBPS -h $MODE "$FILE" -o "$OUTFILE" || print_error_and_exit "Recoding error"
+
+done < <(find . -maxdepth 1 -name "*.$EXT" -print0 | sort -z)
