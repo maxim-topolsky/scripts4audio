@@ -92,7 +92,7 @@ fi
 
 # check files
 
-find . -maxdepth 1 -name "*.mp3" | xargs -I {} basename {} | sort -n > "$TEMPFILE"
+find . -maxdepth 1 -name "*.mp3" -print0 | xargs -0 -I {} basename {} | sort -n > "$TEMPFILE"
 NFILES=`cat "$TEMPFILE" | wc -l`
 
 if [[ -z "$NUMBASE" ]]; then
