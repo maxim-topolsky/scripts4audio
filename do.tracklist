@@ -1,24 +1,49 @@
 #!/bin/bash
 
-show_help()
+SCRIPT=`basename "$0"`
+TEMPFILE="/tmp/$SCRIPT"
+
+DEFAULT_TRACKLIST="./tracklist.txt"
+
+remove_tempfile()
 {
-    echo "Usage: `basename "$0"` [ options ]"
-    echo "  Rename a continuos set of mp3 files in current directory"
-    echo "  in accordance with file contains new filenames (one by line)"
+    [[ -f "$TEMPFILE" ]] && rm "$TEMPFILE"
+}
+
+show_help_and_exit()
+{
+    remove_tempfile
+
+    echo
+    echo "$SCRIPT: Rename a continuos set of mp3 files in current directory"
+    echo "in accordance with chosen mode:"
+    echo "- New filenames (taken from file, default mode)"
+    #echo "- Change numbering using new base"
+    echo
+    echo "Usage: $SCRIPT [ options ]"
+    echo
     echo "Options:"
-    echo " --list, -l <file>: Tracklist file (default - tracklist.txt)"
-    echo " --test, -t:    Show new names, not really rename"
-    echo " --help, -h:    Print this help and exit"
+    echo " --list, -l <file> Tracklist file [$DEFAULT_TRACKLIST]"
+    #echo " --cnum, -n <base> Change numbering (two-digits decimal) using new base"
+    echo " --test, -t     Show new names, not really rename"
+    echo " --help, -h     Print this help and exit"
+    exit $1
+}
+
+show_error_and_exit()
+{
+    remove_tempfile
+
+    echo "$SCRIPT: $1"
+    exit 1
 }
 
 TESTMODE=false
-TRACKLIST="./tracklist.txt"
-TEMPFILE="/tmp/`basename "$0"`"
+TRACKLIST=""
 
 # parce command line
 
-while [[ "x$1" != "x" ]]
-do
+while [[ "x$1" != "x" ]]; do
     case "x$1" in
     "x--test" | "x-t" )
         TESTMODE=true
@@ -26,72 +51,50 @@ do
         ;;
     "x--list" | "x-l" )
         shift
-        if [[ "x$1" == "x" ]]
-        then
-            show_help
-            exit -1
-        fi
+        [[ "x$1" == "x" ]] && show_help_and_exit 1
         TRACKLIST="$1"
         shift
         ;;
     "x--help" | "x-h")
-        show_help
-        exit 0
+        show_help_and_exit 0
         ;;
     *)
-        show_help
-        exit -1
+        show_help_and_exit 1
         ;;
     esac
 done
 
 # check tracklist file
 
-if [[ ! -f "$TRACKLIST" ]]
-then
-    echo "Error: invalid tracklist file"
-    exit -1
-fi
+[[ -z "$TRACKLIST" ]] && TRACKLIST="$DEFAULT_TRACKLIST"
+[[ -f "$TRACKLIST" ]] || show_error_and_exit "Invalid tracklist ($TRACKLIST) file"
 
-TRACKNAMES=`cat "$TRACKLIST" | wc -l`
+NTRACKNAMES=`cat "$TRACKLIST" | wc -l`
 
-if [[ "$TRACKNAMES" == "0" ]]
-then
-    echo "Error: empty tracklist file"
-    exit -1
-fi
+[[ "$NTRACKNAMES" == "0" ]] && show_error_and_exit "Empty tracklist ($TRACKLIST) file"
 
 # check files
 
-find . -maxdepth 1 -name "*.mp3" | sort > "$TEMPFILE"
-FILES=`cat "$TEMPFILE" | wc -l`
+find . -maxdepth 1 -name "*.mp3" | sort -n > "$TEMPFILE"
+NFILES=`cat "$TEMPFILE" | wc -l`
 
-
-if [[ "$FILES" != "$TRACKNAMES" ]]
-then
-    echo "Error: files count ($FILES) isn't matched to tracklist lines ($TRACKNAMES)"
-    rm -Rf "$TEMPFILE"
-    exit -1
-fi
+[[ "$NFILES" != "$NTRACKNAMES" ]] && show_error_and_exit "Files count ($NFILES) doesn't match to tracklist lines ($NTRACKNAMES)"
 
 # main work
 
-for NUM in `seq 1 $FILES`
-do
+for NUM in `seq 1 $NFILES`; do
     SRC_FILE=`cat "$TEMPFILE" | head -n $NUM | tail -n 1`
     DST_FILE=`cat "$TRACKLIST" | head -n $NUM | tail -n 1`
 
     echo "$SRC_FILE -> $DST_FILE"
 
-    if ! $TESTMODE
-    then
-        if [[ `basename "$SRC_FILE"` != `basename "$DST_FILE"` ]]
-        then
+    if ! $TESTMODE; then
+        if [[ `basename "$SRC_FILE"` != `basename "$DST_FILE"` ]]; then
             mv "$SRC_FILE" "$DST_FILE" || break
         fi
     fi
 done
 
-rm -Rf "$TEMPFILE"
+remove_tempfile
 
 exit 0
