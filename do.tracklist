@@ -5,12 +5,12 @@ TEMPFILE="/tmp/$SCRIPT"
 
 DEFAULT_TRACKLIST="./tracklist.txt"
 
-remove_tempfile()
+function remove_tempfile
 {
     [[ -f "$TEMPFILE" ]] && rm "$TEMPFILE"
 }
 
-show_help_and_exit()
+function print_help_and_exit
 {
     remove_tempfile
 
@@ -18,19 +18,19 @@ show_help_and_exit()
     echo "$SCRIPT: Rename a continuos set of mp3 files in current directory"
     echo "in accordance with chosen mode:"
     echo "- New filenames (taken from file, default mode)"
-    #echo "- Change numbering using new base"
+    echo "- Change numbering using new base"
     echo
     echo "Usage: $SCRIPT [ options ]"
     echo
     echo "Options:"
     echo " --list, -l <file> Tracklist file [$DEFAULT_TRACKLIST]"
-    #echo " --cnum, -n <base> Change numbering (two-digits decimal) using new base"
+    echo " --cnum, -n <base> Change numbering (two-digits decimal) using new base"
     echo " --test, -t     Show new names, not really rename"
     echo " --help, -h     Print this help and exit"
     exit $1
 }
 
-show_error_and_exit()
+function print_error_and_exit
 {
     remove_tempfile
 
@@ -38,8 +38,15 @@ show_error_and_exit()
     exit 1
 }
 
+function check_numbering_base
+{
+    expr "$1" \+ 0 &> /dev/null || print_error_and_exit "Invalid numbering base (not a number): $1"
+    expr "$1" \> 0 &> /dev/null || print_error_and_exit "Invalid numbering base (not a natural number): $1"
+}
+
 TESTMODE=false
 TRACKLIST=""
+NUMBASE=""
 
 # parce command line
 
@@ -51,46 +58,68 @@ while [[ "x$1" != "x" ]]; do
         ;;
     "x--list" | "x-l" )
         shift
-        [[ "x$1" == "x" ]] && show_help_and_exit 1
+        [[ "x$1" == "x" ]] && print_help_and_exit 1
         TRACKLIST="$1"
         shift
         ;;
+    "x--cnum" | "x-n" )
+        shift
+        [[ "x$1" == "x" ]] && print_help_and_exit 1
+        NUMBASE="$1"
+        shift
+        check_numbering_base "$NUMBASE"
+        ;;
     "x--help" | "x-h")
-        show_help_and_exit 0
+        print_help_and_exit 0
         ;;
     *)
-        show_help_and_exit 1
+        print_help_and_exit 1
         ;;
     esac
 done
 
-# check tracklist file
+[[ -n "$NUMBASE" && -n "$TRACKLIST" ]] && print_error_and_exit "Mutually exclusive modes"
 
-[[ -z "$TRACKLIST" ]] && TRACKLIST="$DEFAULT_TRACKLIST"
-[[ -f "$TRACKLIST" ]] || show_error_and_exit "Invalid tracklist ($TRACKLIST) file"
+if [[ -z "$NUMBASE" ]]; then
 
-NTRACKNAMES=`cat "$TRACKLIST" | wc -l`
+    [[ -z "$TRACKLIST" ]] && TRACKLIST="$DEFAULT_TRACKLIST"
+    [[ -f "$TRACKLIST" ]] || print_error_and_exit "Invalid tracklist ($TRACKLIST) file"
 
-[[ "$NTRACKNAMES" == "0" ]] && show_error_and_exit "Empty tracklist ($TRACKLIST) file"
+    NTRACKNAMES=`cat "$TRACKLIST" | wc -l`
+
+    [[ "$NTRACKNAMES" == "0" ]] && print_error_and_exit "Empty tracklist ($TRACKLIST) file"
+fi
 
 # check files
 
-find . -maxdepth 1 -name "*.mp3" | sort -n > "$TEMPFILE"
+find . -maxdepth 1 -name "*.mp3" | xargs -I {} basename {} | sort -n > "$TEMPFILE"
 NFILES=`cat "$TEMPFILE" | wc -l`
 
-[[ "$NFILES" != "$NTRACKNAMES" ]] && show_error_and_exit "Files count ($NFILES) doesn't match to tracklist lines ($NTRACKNAMES)"
+if [[ -z "$NUMBASE" ]]; then
+    [[ "$NFILES" != "$NTRACKNAMES" ]] && print_error_and_exit "Files count ($NFILES) doesn't match to tracklist lines ($NTRACKNAMES)"
+else
+    expr "$NUMBASE" \+ "$NFILES" \> 100 &> /dev/null && print_error_and_exit "New numbering exceeds two-digits numbering (not implemented)"
+    cat "$TEMPFILE" | egrep -v "^[0-9][0-9]\ " && print_error_and_exit "Invalid numbering of the original files"
+fi
 
 # main work
 
 for NUM in `seq 1 $NFILES`; do
-    SRC_FILE=`cat "$TEMPFILE" | head -n $NUM | tail -n 1`
-    DST_FILE=`cat "$TRACKLIST" | head -n $NUM | tail -n 1`
+    SRCFILE=`cat "$TEMPFILE" | head -n $NUM | tail -n 1`
 
-    echo "$SRC_FILE -> $DST_FILE"
+    if [[ -z "$NUMBASE" ]] ; then
+        DSTFILE=`cat "$TRACKLIST" | head -n $NUM | tail -n 1`
+    else
+        DSTFILE=`echo "$SRCFILE" | cut -d' ' -f2-`
+        DSTFILE=`printf "%02d %s" "$NUMBASE" "$DSTFILE"`
+        ((++NUMBASE))
+    fi
+
+    echo "$SRCFILE -> $DSTFILE"
 
     if ! $TESTMODE; then
-        if [[ `basename "$SRC_FILE"` != `basename "$DST_FILE"` ]]; then
-            mv "$SRC_FILE" "$DST_FILE" || break
+        if [[ `basename "$SRCFILE"` != `basename "$DSTFILE"` ]]; then
+            mv "$SRCFILE" "$DSTFILE" || break
         fi
     fi
 done
