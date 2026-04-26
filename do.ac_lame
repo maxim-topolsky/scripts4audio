@@ -2,15 +2,19 @@
 
 SCRIPT=`basename $0`
 
+DEFAULT_KBPS=192
+DEFAULT_DIR="./lame"
+DEFAULT_EXT="mp3"
+
 function print_usage_and_exit
 {
     echo "$SCRIPT: Recode all mp3 (or wav) files in the current directory"
     echo
-    echo "Usage: $SCRIPT [ --bitrate kbps ] [ --mode opt ] [ --dir path ] [ --ext ]"
-    echo "  -b, --bitrate Bitrate (default is 192)"
+    echo "Usage: $SCRIPT [ --bitrate KBPS ] [ --mode OPT ] [ --dir PATH ] [ --ext EXT ]"
+    echo "  -b, --bitrate Bitrate [$DEFAULT_KBPS]"
     echo "  -m, --mode    Additional <lame> options"
-    echo "  -d, --dir     Output directory (default is ./lame)"
-    echo "  -e, --ext     Input files extension (default it mp3)"
+    echo "  -d, --dir     Output directory [$DEFAULT_DIR]"
+    echo "  -e, --ext     Input files extension [$DEFAULT_EXT]"
     echo "  -h, --help    Print this help and exit"
     exit $1
 }
@@ -21,10 +25,10 @@ function print_error_and_exit
     exit 1
 }
 
-KBPS=192
+KBPS=$DEFAULT_KBPS
 MODE=""
-DIR="./lame"
-EXT="mp3"
+DIR="$DEFAULT_DIR"
+EXT="$DEFAULT_EXT"
 
 # init
 
@@ -68,18 +72,16 @@ while [[ "x$1" != "x" ]]; do
     esac
 done
 
-lame --help &> /dev/null || print_error_and_exit "No <lame> found"
+lame --help &> /dev/null || print_error_and_exit "Requires <lame>"
 
 # main
 
 mkdir -p "$DIR"
 
-while IFS= read -r -d '' FILE ; do
+for FILE in *.$EXT; do
+    [[ "$FILE" == "*.$EXT" ]] && break
 
     OUTFILE="$DIR/$(basename "$FILE" ."$EXT").mp3"
-
-    [[ -e "$OUTFILE" ]] && print_error_and_exit "Output file ($OUTFILE) exists"
-
-    lame -b $KBPS -h $MODE "$FILE" -o "$OUTFILE" || print_error_and_exit "Recoding error"
-
-done < <(find . -maxdepth 1 -name "*.$EXT" -print0 | sort -z)
+    echo "Converting \"$FILE\" to \"$OUTFILE\""
+    lame -b $KBPS -h $MODE "$FILE" -o "$OUTFILE" || print_error_and_exit "Convert error"
+done
