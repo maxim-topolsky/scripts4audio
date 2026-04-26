@@ -1,0 +1,66 @@
+#!/bin/bash
+
+SCRIPT=`basename $0`
+
+DEFAULT_DIR="./wav"
+
+function print_usage_and_exit
+{
+    echo "$SCRIPT: Convert any media file(s) to wav"
+    echo
+    echo "Usage: $SCRIPT --ext EXT [ --dir PATH ]"
+    echo "  -e, --ext     Input files externsion"
+    echo "  -d, --dir     Output directory [$DEFAULT_DIR]"
+    echo "  -h, --help    Print this help and exit"
+    exit $1
+}
+
+function print_error_and_exit
+{
+    echo "$SCRIPT: $1"
+    exit 1
+}
+
+# init
+
+DIR="$DEFAULT_DIR"
+EXT=""
+
+while [[ "x$1" != "x" ]]; do
+    case "x$1" in
+    "x--ext" | "x-e" )
+        shift
+        EXT=$1
+        shift
+        ;;
+    "x--dir" | "x-d" )
+        shift
+        [[ "x$1" == "x" ]] && print_usage_and_exit "Invalid directory"
+        DIR="$1"
+        shift
+        ;;
+    "x--help" | "x-h" )
+        print_usage_and_exit 0
+        ;;
+    *)
+        print_usage_and_exit 1
+        ;;
+    esac
+done
+
+[[ "x$EXT" == "x" ]] && print_error_and_exit "Missed mandatory option: -s"
+[[ -e "$DIR" ]] && print_error_and_exit "Remove \"$DIR\" before start"
+
+ffmpeg -h &> /dev/null || print_error_and_exit "Requeres <ffmpeg>"
+
+# main
+
+mkdir -p "$DIR"
+
+for FILE in *.$EXT; do
+    [[ "$FILE" == "*.$EXT" ]] && break
+
+    OUTFILE="$DIR/$(basename "$FILE" ."$EXT").wav"
+    echo "Converting \"$FILE\" to \"$OUTFILE\""
+    ffmpeg -i "$FILE" "$OUTFILE" > /dev/null || "Convert error"
+done
