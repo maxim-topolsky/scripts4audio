@@ -16,6 +16,8 @@ function print_usage_and_exit
     echo "  -d, --dir     Output directory [$DEFAULT_DIR]"
     echo "  -e, --ext     Input files extension [$DEFAULT_EXT]"
     echo "  -h, --help    Print this help and exit"
+    echo
+    echo "Hint: use this additional options for hi-quality vbr: \"-V -B 320\""
     exit $1
 }
 
