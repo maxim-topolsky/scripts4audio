@@ -4,6 +4,7 @@ SCRIPT=`basename "$0"`
 TEMPFILE="/tmp/$SCRIPT"
 
 DEFAULT_TRACKLIST="./tracklist.txt"
+DEFAULT_FEXT="mp3"
 
 function remove_tempfile
 {
@@ -25,6 +26,7 @@ function print_help_and_exit
     echo "Options:"
     echo " --list, -l <file> Tracklist file [$DEFAULT_TRACKLIST]"
     echo " --cnum, -n <base> Change numbering (two-digits decimal) using new base"
+    echo " --ext, -e <ext> Use alternative file extension [$FEXT]"
     echo " --test, -t     Show new names, not really rename"
     echo " --help, -h     Print this help and exit"
     exit $1
@@ -47,6 +49,7 @@ function check_numbering_base
 TESTMODE=false
 TRACKLIST=""
 NUMBASE=""
+FEXT=$DEFAULT_FEXT
 
 # parce command line
 
@@ -68,6 +71,12 @@ while [[ "x$1" != "x" ]]; do
         NUMBASE="$1"
         shift
         check_numbering_base "$NUMBASE"
+        ;;
+    "x--ext" | "x-e" )
+        shift
+        [[ "x$1" == "x" ]] && print_help_and_exit 1
+        FEXT="$1"
+        shift
         ;;
     "x--help" | "x-h")
         print_help_and_exit 0
@@ -92,7 +101,7 @@ fi
 
 # check files
 
-find . -maxdepth 1 -name "*.mp3" -print0 | xargs -0 -I {} basename {} | sort -n > "$TEMPFILE"
+find . -maxdepth 1 -name "*.$FEXT" -print0 | xargs -0 -I {} basename {} | sort -n > "$TEMPFILE"
 NFILES=`cat "$TEMPFILE" | wc -l`
 
 if [[ -z "$NUMBASE" ]]; then
