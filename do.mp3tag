@@ -234,7 +234,10 @@ function unalbomed
     ARTIST=`echo $ARTIST | sed 's/ \[.*\]//'`       # ^1
     ARTIST="$(fs_string "$ARTIST")"
 
+    ALBUM="♫"
+
     echo "ARTIST  [$ARTIST]"
+    echo "ALBUM   [$ALBUM]"
 
     while IFS= read -r -d '' FILE ; do
         FILE=$(basename "$FILE")
@@ -246,7 +249,7 @@ function unalbomed
 
         echo "    TITLE   [$TITLE]"
 
-        set_tag "$FILE" "$ARTIST" "" "" "" "$TITLE"
+        set_tag "$FILE" "$ARTIST" "" "$ALBUM" "" "$TITLE"
     done < <(find . -maxdepth 1 -name "*.mp3" -print0 | sort -z)
 }
 
